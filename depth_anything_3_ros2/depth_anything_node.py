@@ -8,6 +8,7 @@ import numpy as np
 import torch
 import cv2
 from PIL import Image as PILImage
+from my_robot_interfaces.msg import RgbImageDepth
 
 
 class DepthAnything3Node(Node):
@@ -17,14 +18,16 @@ class DepthAnything3Node(Node):
         super().__init__('depth_anything_3_node')
 
         # Declare parameters
-        self.declare_parameter('image_topic', '/camera/color/image_raw')
+        self.declare_parameter('image_topic', '/camera/image_raw')
         self.declare_parameter('depth_image_topic', '/depth')
+        self.declare_parameter('raw_depth_image_topic', '/camera/rgbd')
         self.declare_parameter('device', 'cuda:0')
         self.declare_parameter('model_name', 'depth-anything/DA3-Large')
 
         # Get parameters
         self.image_topic = self.get_parameter('image_topic').value
         self.depth_image_topic = self.get_parameter('depth_image_topic').value
+        self.raw_depth_image_topic = self.get_parameter('raw_depth_image_topic').value
         self.device = self.get_parameter('device').value
         self.model_name = self.get_parameter('model_name').value
 
@@ -65,12 +68,20 @@ class DepthAnything3Node(Node):
             Image,
             self.image_topic,
             self.image_callback,
-            10)
+            10
+        )
 
         self.publisher = self.create_publisher(
             Image,
             self.depth_image_topic,
-            10)
+            10
+        )
+        
+        self.raw_depth_publisher = self.create_publisher(
+            RgbImageDepth,
+            self.raw_depth_image_topic,
+            10
+        )
 
         self.get_logger().info('Depth Anything 3 Node initialized successfully')
 
@@ -89,13 +100,21 @@ class DepthAnything3Node(Node):
             # Perform inference
             with torch.no_grad():
                 prediction = self.model.inference([pil_image])
-
+            
             # Extract depth map
-            depth = prediction['depth'][0]  # Get first image depth [H, W]
+            depth = prediction.depth[0] # Get first image depth [H, W]
 
-            # Normalize depth for visualization (convert to uint16)
+            # Type cast depth to float32 
             # DA3 outputs metric or relative depth depending on model variant
             depth_normalized = depth.astype(np.float32)
+            depth_raw_msg = self.bridge.cv2_to_imgmsg(depth_normalized, encoding='32FC1')
+            depth_raw_msg.header = msg.header
+
+            rgbd_msg = RgbImageDepth()
+            rgbd_msg.camera_image = msg 
+            rgbd_msg.depth = depth_raw_msg 
+            self.raw_depth_publisher.publish(rgbd_msg)
+
 
             # Convert depth to uint16 for ROS2 (commonly used for depth images)
             # Scale to use full range of uint16

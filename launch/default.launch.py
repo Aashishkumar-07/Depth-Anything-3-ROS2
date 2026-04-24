@@ -16,7 +16,7 @@ def generate_launch_description():
     # Declare launch arguments
     image_topic_arg = DeclareLaunchArgument(
         'image_topic',
-        default_value='/camera/color/image_raw',
+        default_value='/camera/image_raw',
         description='Input RGB image topic'
     )
 
@@ -38,6 +38,12 @@ def generate_launch_description():
         description='Depth Anything 3 model name'
     )
 
+    raw_depth_image_topic_arg = DeclareLaunchArgument(
+        'raw_depth_image_topic',
+        default_value='/camera/rgbd',
+        description='Input RGB image and depth topic'
+    )
+
     # Create node
     depth_anything_node = Node(
         package='depth_anything_3_ros2',
@@ -49,6 +55,7 @@ def generate_launch_description():
             'depth_image_topic': LaunchConfiguration('depth_image_topic'),
             'device': LaunchConfiguration('device'),
             'model_name': LaunchConfiguration('model_name'),
+            'use_sim_time': True
         }]
     )
 
@@ -57,5 +64,6 @@ def generate_launch_description():
         depth_image_topic_arg,
         device_arg,
         model_name_arg,
+        raw_depth_image_topic_arg,
         depth_anything_node
     ])
